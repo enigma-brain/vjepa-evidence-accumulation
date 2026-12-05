@@ -458,3 +458,37 @@ Encoders:
     averaged, 4,078 features), which has not been run.
   - The single-area results use the same 4-bin readout, so their ranking is internally consistent, but their absolute
     level may be held down by the same overfitting.
+
+**Per-area, 16-frame mean (`areamean_<AREA>`, Dec 5 11:34–13:09 UTC), and readout comparison.**
+- Each cell is per-window eval acc / L1 reward at c=0. The paired L1 diff vs V-JEPA at c=0.01 is −0.10 to −0.19 for
+  every area, and all CIs exclude 0 (`results/ladder/<ds>/paired_vs_vjepa.csv`).
+
+  | area | D48 full mean | D48 last-half 4-bin | SSv2 full mean | SSv2 last-half 4-bin |
+  |---|---|---|---|---|
+  | LGNp | 0.065 / 0.075 | 0.060 / 0.076 | 0.024 / 0.030 | 0.020 / 0.024 |
+  | V1 | 0.065 / 0.084 | 0.061 / 0.080 | 0.044 / 0.061 | 0.041 / 0.058 |
+  | V2 | 0.064 / 0.076 | 0.063 / 0.090 | 0.037 / 0.048 | 0.033 / 0.056 |
+  | V3v | 0.085 / 0.138 | 0.078 / 0.125 | 0.066 / 0.094 | 0.062 / 0.091 |
+  | V3A | 0.076 / 0.113 | 0.068 / 0.092 | 0.058 / 0.078 | 0.051 / 0.078 |
+  | V4 | 0.077 / 0.111 | 0.067 / 0.095 | 0.048 / 0.065 | 0.041 / 0.056 |
+  | V4v | 0.079 / 0.111 | 0.069 / 0.108 | 0.048 / 0.062 | 0.042 / 0.066 |
+  | MT | 0.070 / 0.097 | 0.064 / 0.091 | 0.054 / 0.079 | 0.049 / 0.072 |
+  | MST | 0.072 / 0.107 | 0.067 / 0.105 | 0.070 / 0.094 | 0.066 / 0.096 |
+  | FST | 0.072 / 0.102 | 0.069 / 0.112 | 0.063 / 0.108 | 0.051 / 0.090 |
+  | TEO | 0.081 / 0.095 | 0.077 / 0.101 | 0.068 / 0.104 | 0.057 / 0.088 |
+  | all 11 | 0.096 / 0.143 (`om1rates`) | 0.071 / 0.109 | 0.072 / 0.092 | 0.058 / 0.094 |
+
+- **The full 16-frame mean is the best readout.**
+  - Its per-window acc is the highest in every area on both datasets, and for all areas together.
+  - All areas, D48 / SSv2: full mean 0.096 / 0.072, last-half mean (`om1rates_latemean`) 0.085 / 0.066, last-half
+    4-bin 0.071 / 0.058.
+  - The partial `arealatemean_*` runs fall between the two, area by area.
+  - So, on non-overlapping windows, dropping the first half costs more than its lack of context does.
+- **Area ranking (full mean, per-window acc).**
+  - D48: V3v > TEO > V4v ≈ V4 ≈ V3A > MST ≈ FST > MT > V1 ≈ LGNp ≈ V2.
+  - SSv2: MST > TEO > V3v > FST > V3A > MT > V4 ≈ V4v > V1 > V2 > LGNp.
+  - On both, the early areas are worst, and V3v and TEO are near the top. SSv2 adds the dorsal motion areas MST and
+    FST at the top.
+  - No single area reaches the all-area probe. The best are V3v at 0.085 vs 0.096 on D48, and MST at 0.070 vs 0.072
+    on SSv2.
+- The ladder findings are unchanged for areas: L2/L3 do not beat L1 for any area at c ≥ 0.01, and L3 is usually worst.
