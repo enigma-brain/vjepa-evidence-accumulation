@@ -19,7 +19,8 @@ Usage:
     python train_ladder.py --encoder ENC [--eval-split test-1970] [--seeds 0,1,2] [--overwrite] [--out DIR]
         ENC: vjepa | om1enc (OM1 encoder emb_ml) | om1rates_late (all OM1 rates, last half of each window, 4 bins)
              | area_<AREA> (one area's rates, same readout; AREA in AREAS) | om1rates (16-frame mean; reference only)
-             | om1rates_latemean / areamean_<AREA> (last half averaged into one bin: n units per area)
+             | areamean_<AREA> (one area's 16-frame mean, the per-area counterpart of om1rates)
+             | om1rates_latemean / arealatemean_<AREA> (last half averaged into one bin: n units per area)
     python train_ladder.py --compare                         # paired (each encoder - V-JEPA) table from finished runs
 Output: EVACC_ROOT/comparison/ladder/<dataset>/<encoder>/{per_video.csv.gz, summary.csv, params.json, probe.pt}
 """
@@ -48,9 +49,11 @@ AREAS = ["LGNp", "V1", "V2", "V3v", "V3A", "V4", "V4v", "MT", "MST", "FST", "TEO
 # clips, so its first-half responses lack context. One area each, and all 11 areas together.
 ENCODERS.update({f"area_{a}": ("om1ratesray", f"late4:rates_{a}") for a in AREAS})
 ENCODERS["om1rates_late"] = ("om1ratesray", "+".join(f"late4:rates_{a}" for a in AREAS))
-# the same last half, averaged into one bin ("late1:"): n units per area, so as wide as the 16-frame mean
-ENCODERS.update({f"areamean_{a}": ("om1ratesray", f"late1:rates_{a}") for a in AREAS})
+# the same last half, averaged into one bin ("late1:"): n units per area (partial run, Dec 5: not every area)
+ENCODERS.update({f"arealatemean_{a}": ("om1ratesray", f"late1:rates_{a}") for a in AREAS})
 ENCODERS["om1rates_latemean"] = ("om1ratesray", "+".join(f"late1:rates_{a}" for a in AREAS))
+# each area's mean over all 16 frames (rates_mean_<AREA>): the per-area counterpart of om1rates
+ENCODERS.update({f"areamean_{a}": ("om1ratesray", f"rates_mean_{a}") for a in AREAS})
 TRAIN_SPLIT = "train-10000"
 EVAL_SPLITS = {"diving48": "test-1970", "ssv2": "validation-2000"}
 N_EVAL = {"test-1970": 1970, "validation-2000": 2000, "test-400": 400, "validation-400": 400}  # guards half-written splits

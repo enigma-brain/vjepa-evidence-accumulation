@@ -385,8 +385,9 @@ Then follow §3 steps 6–8 with `MODEL_TAG=vitl16neural_<ds>`. The rates observ
   - This applies to the per-area runs `area_<AREA>` (`late4:rates_<AREA>`) and to the all-area row `om1rates_late`.
   - The older `om1rates` row (`rates_mean`, all 16 frames) is kept for reference only.
   - **`late1:`** (added Dec 5, after `late4` overfit): the same frames 8–15 averaged into one bin, so n units, as
-    wide as `rates_mean`. Encoders `areamean_<AREA>` and `om1rates_latemean` (all areas). This separates "last half"
-    from "4× the features".
+    wide as `rates_mean`. Encoders `arealatemean_<AREA>` and `om1rates_latemean` (all areas). This separates "last
+    half" from "4× the features". It was stopped part-way at the user's request: `om1rates_latemean` finished on both
+    datasets, and `arealatemean_*` only for LGNp, V1, V2, V3v, V3A, V4.
 - **Limitation:** with non-overlapping stride-16 windows, the responses to frames 0–7 of every window are never read
   out; those frames only serve as context. Covering every frame needs overlapping windows (stride 8), so a new OM1
   extraction and a change to the `config.py` windowing. That is not done.
@@ -408,7 +409,9 @@ Encoders:
 - `om1rates`: 16-frame mean, reference only;
 - `om1rates_late`: all areas, last-half 4-bin readout (§6);
 - `area_<AREA>`: one area, same readout.
-- `om1rates_latemean` / `areamean_<AREA>`: the last half averaged into one bin (`late1:`); runs started Dec 5 10:06 UTC.
+- `om1rates_latemean` / `arealatemean_<AREA>`: the last half averaged into one bin (`late1:`); partial, see §6.
+- `areamean_<AREA>`: one area's mean over all 16 frames (`rates_mean_<AREA>`), the per-area counterpart of
+  `om1rates`. All 11 areas × 2 datasets, started Dec 5 11:34 UTC.
 - L2/L3 are not bit-reproducible run to run (CPU float nondeterminism in the reward-objective training): repeat runs of
   vjepa seed 0, c=0.01 gave L2 reward 0.246–0.259. That is within the seed spread, and 3 seeds are averaged.
   L0/L1/L3-2stage reproduce exactly.
