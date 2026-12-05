@@ -1,0 +1,561 @@
+{
+ "dataset": "ssv2",
+ "encoder": "area_V1",
+ "tag": "om1ratesray_ssv2",
+ "key": "late4:rates_V1",
+ "eval_split": "validation-2000",
+ "window": "30hz_k16s16",
+ "n_probe": 8000,
+ "n_reward": 2000,
+ "n_reward_fit": 1600,
+ "n_reward_val": 400,
+ "n_eval": 2000,
+ "probe_epoch": 9,
+ "probe_heldout_acc": 0.07005076110363007,
+ "eval_window_acc": 0.04111738857501569,
+ "alpha_nb": 0.15,
+ "settings": {
+  "epochs": 60,
+  "batch": 64,
+  "probe_lr": 0.0001,
+  "lam": 0.1,
+  "sharpness": 10.0
+ },
+ "runs": [
+  {
+   "level": "L0-Fixed",
+   "cost": 0.0,
+   "seed": -1,
+   "params": "FixedBudget(n=7)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.0,
+   "seed": -1,
+   "params": "Threshold(theta=0.200)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.002,
+   "seed": -1,
+   "params": "FixedBudget(n=7)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.002,
+   "seed": -1,
+   "params": "Threshold(theta=0.200)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.005,
+   "seed": -1,
+   "params": "FixedBudget(n=6)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.005,
+   "seed": -1,
+   "params": "Threshold(theta=0.075)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.01,
+   "seed": -1,
+   "params": "FixedBudget(n=3)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.01,
+   "seed": -1,
+   "params": "Threshold(theta=0.025)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.02,
+   "seed": -1,
+   "params": "FixedBudget(n=3)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.02,
+   "seed": -1,
+   "params": "Threshold(theta=0.025)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.05,
+   "seed": -1,
+   "params": "FixedBudget(n=1)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.05,
+   "seed": -1,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L0-Fixed",
+   "cost": 0.1,
+   "seed": -1,
+   "params": "FixedBudget(n=1)"
+  },
+  {
+   "level": "L1-NB-Thr",
+   "cost": 0.1,
+   "seed": -1,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.0,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.225)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.002,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.225)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.005,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.075)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.01,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.025)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.02,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.05,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.1,
+   "seed": 0,
+   "epoch": 4,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.0,
+   "seed": 0,
+   "epoch": 5,
+   "alpha": 0.17
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.0,
+   "seed": 0,
+   "epoch": 1,
+   "alpha": 0.1461
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.002,
+   "seed": 0,
+   "epoch": 26,
+   "alpha": 0.2435
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.002,
+   "seed": 0,
+   "epoch": 30,
+   "alpha": 0.2514
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.005,
+   "seed": 0,
+   "epoch": 16,
+   "alpha": 0.2236
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.005,
+   "seed": 0,
+   "epoch": 46,
+   "alpha": 0.2876
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.01,
+   "seed": 0,
+   "epoch": 0,
+   "alpha": 0.15
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.01,
+   "seed": 0,
+   "epoch": 22,
+   "alpha": 0.3042
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.02,
+   "seed": 0,
+   "epoch": 3,
+   "alpha": 0.2295
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.02,
+   "seed": 0,
+   "epoch": 6,
+   "alpha": 0.2563
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.05,
+   "seed": 0,
+   "epoch": 29,
+   "alpha": 0.4636
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.05,
+   "seed": 0,
+   "epoch": 7,
+   "alpha": 0.2641
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.1,
+   "seed": 0,
+   "epoch": 8,
+   "alpha": 0.3134
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.1,
+   "seed": 0,
+   "epoch": 9,
+   "alpha": 0.2792
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.0,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.125)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.002,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.125)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.005,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.125)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.01,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.125)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.02,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.025)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.05,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.1,
+   "seed": 1,
+   "epoch": 4,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.0,
+   "seed": 1,
+   "epoch": 8,
+   "alpha": 0.1953
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.0,
+   "seed": 1,
+   "epoch": 19,
+   "alpha": 0.2224
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.002,
+   "seed": 1,
+   "epoch": 3,
+   "alpha": 0.1669
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.002,
+   "seed": 1,
+   "epoch": 1,
+   "alpha": 0.1517
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.005,
+   "seed": 1,
+   "epoch": 7,
+   "alpha": 0.1964
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.005,
+   "seed": 1,
+   "epoch": 0,
+   "alpha": 0.15
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.01,
+   "seed": 1,
+   "epoch": 0,
+   "alpha": 0.15
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.01,
+   "seed": 1,
+   "epoch": 17,
+   "alpha": 0.2745
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.02,
+   "seed": 1,
+   "epoch": 3,
+   "alpha": 0.2302
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.02,
+   "seed": 1,
+   "epoch": 5,
+   "alpha": 0.2443
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.05,
+   "seed": 1,
+   "epoch": 10,
+   "alpha": 0.3256
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.05,
+   "seed": 1,
+   "epoch": 5,
+   "alpha": 0.2575
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.1,
+   "seed": 1,
+   "epoch": 8,
+   "alpha": 0.28
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.1,
+   "seed": 1,
+   "epoch": 3,
+   "alpha": 0.233
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.0,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.175)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.002,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.175)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.005,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.175)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.01,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.050)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.02,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.050)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.05,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L3-2stage",
+   "cost": 0.1,
+   "seed": 2,
+   "epoch": 5,
+   "params": "Threshold(theta=0.000)"
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.0,
+   "seed": 2,
+   "epoch": 11,
+   "alpha": 0.1954
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.0,
+   "seed": 2,
+   "epoch": 1,
+   "alpha": 0.1435
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.002,
+   "seed": 2,
+   "epoch": 2,
+   "alpha": 0.1499
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.002,
+   "seed": 2,
+   "epoch": 1,
+   "alpha": 0.1435
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.005,
+   "seed": 2,
+   "epoch": 9,
+   "alpha": 0.2024
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.005,
+   "seed": 2,
+   "epoch": 5,
+   "alpha": 0.2062
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.01,
+   "seed": 2,
+   "epoch": 0,
+   "alpha": 0.15
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.01,
+   "seed": 2,
+   "epoch": 0,
+   "alpha": 0.15
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.02,
+   "seed": 2,
+   "epoch": 5,
+   "alpha": 0.2496
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.02,
+   "seed": 2,
+   "epoch": 2,
+   "alpha": 0.2178
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.05,
+   "seed": 2,
+   "epoch": 22,
+   "alpha": 0.4242
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.05,
+   "seed": 2,
+   "epoch": 7,
+   "alpha": 0.2534
+  },
+  {
+   "level": "L2-NB-e2e",
+   "cost": 0.1,
+   "seed": 2,
+   "epoch": 22,
+   "alpha": 0.4061
+  },
+  {
+   "level": "L3-GRU-e2e",
+   "cost": 0.1,
+   "seed": 2,
+   "epoch": 7,
+   "alpha": 0.2881
+  }
+ ],
+ "alpha_init": 0.15,
+ "theta_init": {
+  "0.0": 0.15000000000000002,
+  "0.002": 0.15000000000000002,
+  "0.005": 0.07500000000000001,
+  "0.01": 0.025,
+  "0.02": 0.025,
+  "0.05": 0.0,
+  "0.1": 0.0
+ }
+}

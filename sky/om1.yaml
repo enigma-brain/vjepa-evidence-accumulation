@@ -1,0 +1,93 @@
+# OmniMonkey (OM1) on our own GPU: the full neural-arm runs (extract_om1.py --backend local), plus the one-off
+# trunk export and equivalence checks. Needs the checkpoint on the workspace volume (CKPT, a directory with
+# rank_0.ckpt + units.parquet) and a GitHub token that can read enigma-brain/omnimonkey(-analysis) (private deps):
+#   sky jobs launch -d -n liubr-om1-check sky/om1.yaml --secret GH_TOKEN --env STEPS="export check"
+#   sky jobs launch -d -n liubr-om1-d48-test sky/om1.yaml --secret GH_TOKEN --env DATASET=diving48 --env SPLIT=test
+#   for i in 0 1 2; do sky jobs launch -y -d -n liubr-om1-d48-train-$i sky/om1.yaml --secret GH_TOKEN \
+#       --env DATASET=diving48 --env SPLIT=train --env SHARD=$i --env NUM_SHARDS=3; done
+#   for i in 0 1 2 3; do sky jobs launch -y -d -n liubr-om1-ssv2-val-$i sky/om1.yaml --secret GH_TOKEN \
+#       --env SPLIT=validation --env SHARD=$i --env NUM_SHARDS=4; done
+#   (SSv2 train: --env SPLIT=train --env MAX_VIDEOS=50000, 4 shards)
+# Outputs (~/persist/aa228/features): features_vitl16neural_<ds>_* (baseline-identical emb_*) and
+# features_om1rates_<ds>_* (predicted rates, 11 areas). Finished shards are skipped on rerun.
+name: liubr-om1
+workdir: .
+
+volumes:
+  /home/sky/persist: at-liubr-workspace
+
+resources:
+  infra: k8s/at-cluster
+  cpus: 8
+  memory: 48
+  ephemeral_storage: 80        # GB: unpacked videos + the omnimonkey env (torch cu128)
+  ordered:
+    - accelerators: RTXPRO-6000-BLACKWELL-SERVER-EDITION:1
+    - accelerators: L40S:1
+    - accelerators: RTX3090:1
+
+config:
+  kubernetes:
+    pod_config:
+      spec:
+        containers:
+          - resources:
+              limits:
+                nvidia.com/gpumem: 22528    # MiB; lower BATCH_SIZE before raising this
+
+secrets:
+  GH_TOKEN: null               # read access to enigma-brain/omnimonkey, omnimonkey-analysis, edi-sample-datasets
+
+envs:
+  TIME_RESOLVED: "yes"         # store rates_<AREA> [N,16,n] for every split (~93 GB over all four; "auto": eval only)
+  DATASET: ssv2
+  SPLIT: validation
+  MAX_VIDEOS: ""
+  SHARD: 0
+  NUM_SHARDS: 1
+  BATCH_SIZE: 16               # blocks per OM1 pass (fixed: every new shape recompiles the attention)
+  NUM_WORKERS: 7
+  CKPT: /home/sky/persist/aa228/models/omnimonkey-1sdsr38r-visual-mm1
+  OMA_REV: eb6c5ced25edc93acf7fb3c92d84a22cde248aea   # omnimonkey-analysis, brian/ray-serve: the service's code
+  STEPS: extract               # any of: export check extract
+  OVERWRITE: 0
+
+setup: |
+  set -euo pipefail
+  command -v uv >/dev/null || pip install -q uv
+  export PATH=$HOME/.local/bin:$PATH
+  git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+  [ -d ~/oma ] || git clone -q https://github.com/enigma-brain/omnimonkey-analysis.git ~/oma
+  git -C ~/oma fetch -q origin "$OMA_REV" && git -C ~/oma checkout -q "$OMA_REV"
+  (cd ~/oma && uv sync -q --locked)
+  uv pip install -q --python ~/oma/.venv/bin/python decord==0.6.0 h5py pytest
+
+run: |
+  set -euo pipefail
+  export EVACC_ROOT=$PERSIST_DIR/aa228 EVACC_DATASET=$DATASET OMP_NUM_THREADS=1
+  PY=~/oma/.venv/bin/python
+  LOCAL=$HOME/videos-$DATASET RAW=$EVACC_ROOT/data/$DATASET/raw
+  if [ ! -f "$LOCAL/.done" ]; then
+    mkdir -p "$LOCAL"
+    case $DATASET in
+      ssv2)     time cat "$RAW"/videos/20bn-something-something-v2-?? | tar -xz -C "$LOCAL" ;;
+      diving48) time tar -xzf "$RAW/Diving48_rgb.tar.gz" -C "$LOCAL" ;;
+    esac
+    touch "$LOCAL/.done"
+  fi
+  EXT=$($PY -c "import config; print(config.VIDEO_EXT)")
+  export EVACC_VIDEOS=$(dirname "$(find "$LOCAL" -name "*$EXT" -print -quit)")
+  nvidia-smi --query-gpu=name,memory.total --format=csv
+  $PY -m pytest -q test_om1.py test_windows.py
+  for step in $STEPS; do
+    echo "===== $step"
+    case $step in
+      export)  $PY export_om1_trunk.py --ckpt "$CKPT"
+               $PY check_encoder_weights.py facebook/vjepa2-vitl-fpc64-256 $EVACC_ROOT/models/om1-vitl/model.safetensors ;;
+      check)   $PY check_om1_equivalence.py --ckpt "$CKPT" ;;
+      extract) $PY extract_om1.py --backend local --ckpt "$CKPT" --split $SPLIT --shard $SHARD \
+                   --num-shards $NUM_SHARDS --batch-size $BATCH_SIZE --num-workers $NUM_WORKERS --time-resolved $TIME_RESOLVED \
+                   ${MAX_VIDEOS:+--max-videos $MAX_VIDEOS} $([ "$OVERWRITE" = 1 ] && echo --overwrite) ;;
+      *)       echo "unknown step $step"; exit 1 ;;
+    esac
+  done

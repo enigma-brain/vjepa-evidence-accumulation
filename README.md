@@ -29,11 +29,15 @@ The observation model is a frozen V-JEPA 2 encoder plus **our own linear probe**
 | `representation_analysis.py` | label-free backbone analyses B6–B8 (temporal predictability, trajectory curvature, dimensionality); with two encoders also B9 (CKA) |
 | `paired_comparison.py` | joins two exports on video_id: paired differences with bootstrap CIs, accumulation curves |
 | `check_encoder_weights.py` | are two checkpoints' encoders identical (e.g. task checkpoint vs pretrained, or where a fine-tune started)? |
-| `test_pomdp.py`, `test_windows.py` | tests on a synthetic POMDP whose exact posterior is known; 30 Hz resampling and window layout |
+| `om1.py` | OmniMonkey (OM1, the neural fine-tuned V-JEPA 2) input contract, baseline-identical feature definition, Ray and local backends |
+| `extract_om1.py` | OM1 on the same windows: `features_vitl16neural_*` (emb_mean/emb_std/emb_ml as the baseline's) + `features_om1rates_*` (predicted rates, 11 areas) |
+| `export_om1_trunk.py`, `check_om1_equivalence.py` | OM1's trunk as a plain HF model (for `check_encoder_weights.py`); equivalence checks of the OM1 path |
+| `train_ladder.py` | agent ladder (L0 fixed budget, L1 naive Bayes + threshold, L2 naive Bayes end-to-end, L3 GRU end-to-end) per encoder / OM1 area on the frozen train-10000; explained in `docs/agent_ladder.md`, results in `results/ladder/` |
+| `test_pomdp.py`, `test_windows.py`, `test_om1.py` | tests on a synthetic POMDP whose exact posterior is known; 30 Hz resampling and window layout; OM1 canvas, uint8 input and feature definition |
 
 **Adding an agent:** write a class with `act(belief, t, T) -> bool` (True = stop). Optionally give it `fit(Bs, logq, y, cost)`. Then add it to the `agents` dict in `run_pomdp.py`.
 
-**Another encoder:** any HF V-JEPA 2 checkpoint works. Set `EVACC_MODEL_ID` / `EVACC_MODEL_TAG` (or `MODEL_ID` / `MODEL_TAG` in `config.py`). Crop/resize and embedding width follow the checkpoint config. Checkpoints without an SSv2 head (e.g. `facebook/vjepa2-vitg-fpc64-384`) only get `emb_mean`, which is all our linear probe needs (`--obs meta` needs the head). A non-HF encoder (e.g. the neural fine-tuned one) still needs a loading branch in `extract_features.py`.
+**Another encoder:** any HF V-JEPA 2 checkpoint works. Set `EVACC_MODEL_ID` / `EVACC_MODEL_TAG` (or `MODEL_ID` / `MODEL_TAG` in `config.py`). Crop/resize and embedding width follow the checkpoint config. Checkpoints without an SSv2 head (e.g. `facebook/vjepa2-vitg-fpc64-384`) only get `emb_mean`, which is all our linear probe needs (`--obs meta` needs the head). The neural fine-tuned one (OmniMonkey) has its own extractor, `extract_om1.py`, which writes the same layout (HANDOFF.md §5).
 
 ## Setup (any cluster)
 ```bash
