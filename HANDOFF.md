@@ -492,3 +492,42 @@ Encoders:
   - No single area reaches the all-area probe. The best are V3v at 0.085 vs 0.096 on D48, and MST at 0.070 vs 0.072
     on SSv2.
 - The ladder findings are unchanged for areas: L2/L3 do not beat L1 for any area at c ≥ 0.01, and L3 is usually worst.
+
+## 8. V-JEPA depth vs OM1 areas (planned Dec 6; needs one GPU extraction)
+
+**Question.** Does the baseline V-JEPA's depth line up with OM1's predicted visual hierarchy? There are two parts, and
+neither needs OM1 inference.
+1. **Layer-to-area mapping (the main test).** For each OM1 area, find which of the 24 V-JEPA layers best predicts its
+   rates (`rates_mean_<AREA>`) by cross-validated ridge regression, and also by linear CKA. Then check whether the
+   best layer rises with the area's hierarchy level (Spearman ρ, with a cluster-bootstrap CI). `layer_area_map.py`
+   does this.
+   - Caveat: OM1 is a fine-tuned V-JEPA trunk, so some correspondence is expected from the shared architecture. A
+     flat or scrambled mapping would be the surprising result.
+2. **Depth-equivalent decodability.** Run the ladder on bands of 4 consecutive layers: `vjband_<a>_<b>` for 0–3,
+   4–7, 8–11, 10–13 (the middle 4), 12–15, 16–19 and 20–23.
+   - Each band is also run PCA'd to 400 dims (`vjband_<a>_<b>_pca400`), fit on the probe's training videos only.
+     This is width-matched to the areas' 178–678 units.
+   - The bands use L0/L1 only (`--no-e2e`): L2/L3 never beat L1 for weak encoders at c ≥ 0.01 (§7).
+   - Readout: token means averaged over all spatial positions (the user's choice, Dec 6). We want the broad trend,
+     not a matched 1-to-1 comparison, so no spatial grid.
+
+**Features.** `extract_features.py --all-layers` adds `emb_layers` [N, 24, 1024] f16. That is every layer's token mean
+through the final LayerNorm, exactly as `emb_ml` is built, under the tag `vitl16layers_<ds>`, with the same model,
+windows and preprocessing as the frozen `vitl16_<ds>`.
+- The splits are train-10000 and the eval splits (test-1970 / validation-2000): 194,729 windows, about 12.5 GB
+  in all.
+- The frozen files are never touched: `--all-layers` refuses any other tag.
+
+**Running it.**
+1. GPU: `run_layers_extract.sh`. It first refuses to start unless every video of every split is unpacked: a partly
+   unpacked dataset silently changes the seed-0 `--max-videos` subset. The videos are only tarballs on the current
+   box, so unpack them to node-local disk and point `VIDEOS_DIVING48` / `VIDEOS_SSV2` at them.
+   - With several GPUs, run one copy per GPU: `CUDA_VISIBLE_DEVICES=i bash run_layers_extract.sh i n`.
+   - Host RAM is about 2× a shard's `emb_layers`, about 11 GB for a single-shard Diving48 train.
+2. `check_layers.py` (per dataset) must print OK. It checks that:
+   - the rows are identical to the frozen baseline, and every shard's attributes match;
+   - the file's own `emb_ml` and `emb_mean` are exactly `emb_layers[:, 17/19/21/23]` and `emb_layers[:, 23]`;
+   - `emb_layers[:, 17/19/21/23]` matches the frozen `emb_ml` with cosine ≥ 0.999.
+     A CPU fp32 smoke test against the GPU bf16 file gave ≥ 0.9999.
+3. CPU: `train_ladder.py --encoder vjlayers_ml --no-e2e` must reproduce the `vjepa` L0/L1 rows (it did on a synthetic
+   file: zero difference). Then the 14 band runs per dataset with `--no-e2e`, then `layer_area_map.py`.

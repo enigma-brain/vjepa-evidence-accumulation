@@ -21,6 +21,11 @@ Usage:
              | area_<AREA> (one area's rates, same readout; AREA in AREAS) | om1rates (16-frame mean; reference only)
              | areamean_<AREA> (one area's 16-frame mean, the per-area counterpart of om1rates)
              | om1rates_latemean / arealatemean_<AREA> (last half averaged into one bin: n units per area)
+             | vjband_<a>_<b> (baseline V-JEPA layers a..b, token means concatenated; needs the vitl16layers
+               extraction, extract_features.py --all-layers) | vjband_<a>_<b>_pca400 (the same, PCA to 400 dims fit on
+               the probe part: width-matched to the areas) | vjlayers_ml (layers 17/19/21/23 from that extraction:
+               must reproduce vjepa)
+    python train_ladder.py --encoder ENC --no-e2e            # L0 / L1 only (skips L2, L3, L3-2stage)
     python train_ladder.py --compare                         # paired (each encoder - V-JEPA) table from finished runs
 Output: EVACC_ROOT/comparison/ladder/<dataset>/<encoder>/{per_video.csv.gz, summary.csv, params.json, probe.pt}
 """
@@ -54,6 +59,13 @@ ENCODERS.update({f"arealatemean_{a}": ("om1ratesray", f"late1:rates_{a}") for a 
 ENCODERS["om1rates_latemean"] = ("om1ratesray", "+".join(f"late1:rates_{a}" for a in AREAS))
 # each area's mean over all 16 frames (rates_mean_<AREA>): the per-area counterpart of om1rates
 ENCODERS.update({f"areamean_{a}": ("om1ratesray", f"rates_mean_{a}") for a in AREAS})
+# baseline V-JEPA depth bands (Dec 6): token means of 4 consecutive layers (emb_layers, extract_features --all-layers);
+# 10-13 is the middle 4 of 24. "|pca400": PCA to 400 dims fit on the probe part (width of an OM1 area: 178-678 units).
+BANDS = [(0, 3), (4, 7), (8, 11), (10, 13), (12, 15), (16, 19), (20, 23)]
+for a, b in BANDS:
+    ENCODERS[f"vjband_{a}_{b}"] = ("vitl16layers", f"layers:{a}-{b}")
+    ENCODERS[f"vjband_{a}_{b}_pca400"] = ("vitl16layers", f"layers:{a}-{b}|pca400")
+ENCODERS["vjlayers_ml"] = ("vitl16layers", "layers:17,19,21,23")  # = emb_ml; sanity row, must match vjepa
 TRAIN_SPLIT = "train-10000"
 EVAL_SPLITS = {"diving48": "test-1970", "ssv2": "validation-2000"}
 N_EVAL = {"test-1970": 1970, "validation-2000": 2000, "test-400": 400, "validation-400": 400}  # guards half-written splits
@@ -67,14 +79,36 @@ SETTINGS = ["epochs", "batch", "probe_lr", "lam", "sharpness"]  # training setti
 READOUTS = {"late4": 4, "late1": 1}  # time-resolved readout prefix -> bins over frames 8..15
 
 
+def parse_layers(spec):
+    """'0-3' -> [0, 1, 2, 3]; '17,19,21,23' -> [17, 19, 21, 23] (strictly increasing)."""
+    out = []
+    for part in spec.split(","):
+        lo, _, hi = part.partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    assert out and all(a < b for a, b in zip(out, out[1:])), f"layers {spec!r}: must be increasing"
+    return out
+
+
+def dataset_of(k):
+    """The h5 dataset a key reads ('layers:0-3' -> emb_layers, 'late4:rates_V1' -> rates_V1)."""
+    pre, sep, name = k.partition(":")
+    return k if not sep else "emb_layers" if pre == "layers" else name
+
+
 def read_key(f, k):
     """One feature block per window as float32 [N, D]. 'late<B>:<ds>' (B = 4 or 1) reads a time-resolved [N, K, n]
     rates dataset and keeps the last half of the 16-frame window (frames 8..15), averaged into B equal bins
     (late4: pairs of frames, 4 bins x n units, bin-major; late1: one mean over the 8 frames, n units).
-    Defined for K = 16 only."""
+    Defined for K = 16 only. 'layers:<spec>' reads emb_layers [N, L, D] and concatenates the layers in spec
+    (parse_layers), layer-major: 'layers:17,19,21,23' is emb_ml."""
     pre, sep, name = k.partition(":")
     if not sep:
         return f[k][:].astype(np.float32)
+    if pre == "layers":
+        ds, idx = f["emb_layers"], parse_layers(name)
+        assert ds.ndim == 3 and idx[-1] < ds.shape[1], f"{k}: emb_layers shape {ds.shape}"
+        return np.concatenate([ds[i : i + 4096, idx].astype(np.float32).reshape(-1, len(idx) * ds.shape[2])
+                               for i in range(0, ds.shape[0], 4096)])
     assert pre in READOUTS, f"{k}: unknown readout {pre!r} (known: {sorted(READOUTS)})"
     nbins = READOUTS[pre]
     ds = f[name]
@@ -91,7 +125,7 @@ def load_videos(tag, split, key):
     files = sorted(f for f in glob.glob(str(config.FEATURES_DIR / f"features_{tag}_{split}_{config.WINDOW}_shard*.h5"))
                    if not f.endswith(".tmp.h5"))  # extract_om1 writes .tmp.h5 and renames when a shard is complete
     assert files, f"no features for {tag} {split}"
-    need = [k.split(":")[-1] for k in key.split("+")]
+    need = [dataset_of(k) for k in key.split("+")]
     for fn in files:  # every shard: a mixed extraction (some without --time-resolved) fails here with a clear message
         with h5py.File(fn) as f:
             missing = [k for k in need if k not in f]
@@ -121,6 +155,25 @@ def split_by_source(ids, frac, seed):
     order = np.random.default_rng(seed).permutation(len(srcs))
     take = order[: int(np.searchsorted(np.cumsum(n_per[order]), frac * len(ids))) + 1]
     return np.isin(src, srcs[take])
+
+
+def pca_project(X, X_e, fit_mask, n_pc):
+    """Standardize with the fit videos' window statistics, PCA to n_pc dims fit on those windows only (no labels;
+    the caller passes the probe's training videos, so the probe's held-out videos stay out of it too),
+    and project every video (train and eval). Deterministic: eigh of the float64 covariance, signs fixed so each
+    component's largest-magnitude loading is positive."""
+    Xf = np.concatenate([X[i] for i in np.flatnonzero(fit_mask)]).astype(np.float64)
+    assert n_pc < Xf.shape[1], f"pca{n_pc} of {Xf.shape[1]}-dim features"
+    mu, sd = Xf.mean(0), Xf.std(0) + 1e-6
+    Xf -= mu
+    Xf /= sd
+    w, V = np.linalg.eigh(Xf.T @ Xf / (len(Xf) - 1))
+    w, V = w[::-1], V[:, ::-1][:, :n_pc]
+    V *= np.sign(V[np.abs(V).argmax(0), np.arange(n_pc)])
+    proj = lambda x: (((x - mu) / sd) @ V).astype(np.float32)
+    info = dict(n_pc=n_pc, n_fit_windows=len(Xf), explained=float(w[:n_pc].sum() / w.sum()))
+    print(f"pca{n_pc}: fit on {len(Xf)} probe-training windows, {info['explained']:.3f} of the variance", flush=True)
+    return [proj(x) for x in X], [proj(x) for x in X_e], info
 
 
 # ---------------------------------------------------------------- stage 1: the shared linear probe
@@ -290,7 +343,9 @@ def score_numpy_agent(agent, logb_list, y, cost):
 # ---------------------------------------------------------------- one encoder, all levels
 def run(args):
     assert config.WINDOW == PROTOCOL, f"window protocol {config.WINDOW} != {PROTOCOL} (CLAUDE.md invariant)"
-    tag_prefix, key = ENCODERS[args.encoder]
+    tag_prefix, full_key = ENCODERS[args.encoder]
+    key, _, post = full_key.partition("|")  # post: an optional transform after reading, e.g. pca400
+    assert not post or (post.startswith("pca") and post[3:].isdigit()), f"{full_key}: unknown transform {post!r}"
     tag = f"{tag_prefix}_{config.DATASET}"
     eval_split = args.eval_split or EVAL_SPLITS[config.DATASET]
     out = args.out / args.encoder
@@ -310,10 +365,15 @@ def run(args):
     val_in_rw = split_by_source(ids[rw_idx], 0.2, seed=1)
     fit_vids, val_vids = rw_idx[~val_in_rw], rw_idx[val_in_rw]
     n_src = lambda m: len({config.source_video(v) for v in ids[m]})
-    print(f"{config.DATASET} {args.encoder} ({tag}:{key}): probe {pr.sum()} videos / {n_src(pr)} sources, "
+    print(f"{config.DATASET} {args.encoder} ({tag}:{full_key}): probe {pr.sum()} videos / {n_src(pr)} sources, "
           f"reward {reward.sum()} / {n_src(reward)} (fit {len(fit_vids)}, val {len(val_vids)}); "
           f"eval {eval_split} {len(ids_e)} videos", flush=True)
 
+    pca = None
+    if post:
+        probe_fit = pr.copy()  # train_probe's training videos: the probe part minus its held-out sources
+        probe_fit[np.flatnonzero(pr)[split_by_source(ids[pr], 0.1, seed=0)]] = False
+        X, X_e, pca = pca_project(X, X_e, probe_fit, int(post[3:]))
     probe = train_probe([X[i] for i in np.flatnonzero(pr)], y[pr], ids[pr])
     lp = np.log(pomdp.class_prior(y[pr], config.NUM_CLASSES))  # the class distribution the probe was trained on
 
@@ -341,7 +401,8 @@ def run(args):
         win_acc = np.mean(np.concatenate([logq[int(v)].argmax(1) == data.y[v].item() for v in ev_vids]))
     alpha, _ = pomdp.fit_alpha([logq[int(v)] for v in rw_idx], y[rw_idx], lp)
     print(f"eval per-window acc of the CE probe {win_acc:.4f}; alpha {alpha:.3f} (fit on the reward part)", flush=True)
-    params = dict(dataset=config.DATASET, encoder=args.encoder, tag=tag, key=key, eval_split=eval_split, window=config.WINDOW,
+    params = dict(dataset=config.DATASET, encoder=args.encoder, tag=tag, key=full_key, pca=pca, e2e=not args.no_e2e,
+                  eval_split=eval_split, window=config.WINDOW,
                   n_probe=int(pr.sum()), n_reward=int(reward.sum()), n_reward_fit=len(fit_vids), n_reward_val=len(val_vids),
                   n_eval=len(ids_e), probe_epoch=probe["epoch"], probe_heldout_acc=probe["heldout_acc"],
                   eval_window_acc=float(win_acc), alpha_nb=alpha,
@@ -372,7 +433,7 @@ def run(args):
     params["alpha_init"] = alpha_fit
     params["theta_init"] = {str(c): t for c, t in theta_init.items()}
 
-    for seed in args.seeds:
+    for seed in ([] if args.no_e2e else args.seeds):
         # L3-2stage control: aggregator by CE (once per seed), theta per cost on reward-val
         torch.manual_seed(100_000 * seed + 99_999)
         agg, ep = train_model(build(GRUAgg, alpha_fit), data, fit_vids, val_vids, 0.0, args,
@@ -455,7 +516,11 @@ def compare(OUT=OUT):
         assert split == ref_split, f"{enc} was scored on {split}, vjepa on {ref_split}"
         assert set(raw.video_id) == set(ref_raw.video_id), f"{enc} and vjepa scored different eval videos"
         cfg = lambda df: set(map(tuple, df[["level", "cost", "seed"]].drop_duplicates().values.tolist()))
-        assert cfg(raw) == cfg(ref_raw), f"{enc} and vjepa have different (level, cost, seed) runs"
+        if prm.get("e2e", True):
+            assert cfg(raw) == cfg(ref_raw), f"{enc} and vjepa have different (level, cost, seed) runs"
+        else:  # --no-e2e: L0 / L1 only, compared on those rows
+            ref_l01 = {r for r in cfg(ref_raw) if r[0] in ("L0-Fixed", "L1-NB-Thr")}
+            assert cfg(raw) == ref_l01, f"{enc} (--no-e2e) and vjepa's L0 / L1 have different (level, cost) runs"
         m = ref.merge(video_means(raw), on=["level", "cost", "video_id"], suffixes=("_ref", ""))
         for (level, cost), g in m.groupby(["level", "cost"]):
             d = g.reward - g.reward_ref
@@ -483,6 +548,7 @@ def main():
     p.add_argument("--threads", type=int, default=8)
     p.add_argument("--compare", action="store_true")
     p.add_argument("--overwrite", action="store_true", help="replace this encoder's existing results")
+    p.add_argument("--no-e2e", action="store_true", help="L0 / L1 only: skip L2, L3 and L3-2stage")
     p.add_argument("--out", type=Path, default=OUT, help="results root (default EVACC_ROOT/comparison/ladder/<dataset>)")
     args = p.parse_args()
     torch.set_num_threads(args.threads)

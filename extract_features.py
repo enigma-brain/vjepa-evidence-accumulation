@@ -21,6 +21,8 @@ Output: FEATURES_DIR/features_<tag>_<split>_shard<i>of<n>.h5 with
     emb_mean [N,D] f16, emb_std [N,D] f16, emb_ml [N,4D] f16, video_idx [N], t [N]   (one row per window)
         emb_std: per-channel std of last-layer tokens; emb_ml: token means of 4 upper layers (feature_layers),
         concatenated
+    with --all-layers also emb_layers [N,L,D] f16: the token mean of every encoder layer (through the final
+        LayerNorm, exactly as emb_ml), so emb_layers[:, feature_layers] reshaped is emb_ml
     video_id [V] (bytes), label [V], n_frames [V] (native), n_frames_resampled [V], native_fps [V]   (per video)
     with a head also: logits [N,C] f32, emb_attn [N,D] f16, full_logits [V,C]
 
@@ -31,6 +33,7 @@ Usage:
     python extract_features.py --split validation --shard 0 --num-shards 4
     EVACC_DATASET=diving48 python extract_features.py --split test
     python extract_features.py --limit 50 --device cpu          # smoke test
+    EVACC_MODEL_TAG=vitl16layers_ssv2 python extract_features.py --split train --max-videos 10000 --all-layers
 """
 import argparse
 import json
@@ -139,31 +142,41 @@ def feature_layers(num_layers):
         num_layers, [round(num_layers * f) - 1 for f in (0.75, 5 / 6, 11 / 12, 1.0)])
 
 
-def encode(model, clips, layers=()):
-    """clips [B,K,3,H,W] -> (last-layer tokens [B,N,D], {i: layer-i tokens through the final LayerNorm})."""
+def encode(model, clips, layers=(), pooled=()):
+    """clips [B,K,3,H,W] -> (last-layer tokens [B,N,D], {i: layer-i tokens through the final LayerNorm}).
+    pooled: layers whose token mean [B,D] (the same expression, enc.layernorm(h).mean(1)) is added to the dict under
+    ("mean", i), computed as the layer is reached so their tokens are never kept."""
     enc = (model if isinstance(model, VJEPA2Model) else model.vjepa2).encoder
-    assert not layers or max(layers) < len(enc.layer), f"layers {layers} vs {len(enc.layer)} layers"
+    for ls in (layers, pooled):
+        assert not ls or max(ls) < len(enc.layer), f"layers {ls} vs {len(enc.layer)} layers"
     h, outs = enc.embeddings(clips), {}
     for i, layer in enumerate(enc.layer):
         h = layer(h, None)[0]
         if i in layers:
             outs[i] = enc.layernorm(h)
+        if i in pooled:
+            outs["mean", i] = outs[i].mean(1) if i in layers else enc.layernorm(h).mean(1)
     return enc.layernorm(h), outs
 
 
 @torch.inference_mode()
-def run_model(model, clips, probe_layers=None, feat_layers=()):
+def run_model(model, clips, probe_layers=None, feat_layers=(), all_layers=False):
     """clips [B,K,3,H,W] -> (dict of per-window outputs, probe tokens [B,M,D]).
         emb_mean [B,D]    mean of last-layer tokens
         emb_std  [B,D]    std over tokens of the last layer (per channel)
         emb_ml   [B,L*D]  per-layer token means of feat_layers, concatenated (if feat_layers)
+        emb_layers [B,24,D]  token mean of every encoder layer, as emb_ml's (if all_layers)
         logits [B,C], emb_attn [B,D]   the attentive probe, fed probe_layers' tokens concatenated along
                                        tokens (or the last layer); only with a classification head"""
-    tokens, hs = encode(model, clips, set(probe_layers or ()) | set(feat_layers))
+    n_layers = len((model if isinstance(model, VJEPA2Model) else model.vjepa2).encoder.layer)
+    pooled = range(n_layers) if all_layers else ()
+    tokens, hs = encode(model, clips, set(probe_layers or ()) | set(feat_layers), pooled)
     probe_tokens = torch.cat([hs[i] for i in probe_layers], 1) if probe_layers else tokens
     out = {"emb_mean": tokens.mean(1), "emb_std": tokens.float().std(1)}
     if feat_layers:
         out["emb_ml"] = torch.cat([hs[i].mean(1) for i in feat_layers], -1)
+    if all_layers:
+        out["emb_layers"] = torch.stack([hs["mean", i] for i in pooled], 1)
     if not isinstance(model, VJEPA2Model):
         out["emb_attn"] = model.pooler(probe_tokens)
         out["logits"] = model.classifier(out["emb_attn"]).float()
@@ -194,7 +207,13 @@ def main():
     p.add_argument("--device", default="cuda")
     p.add_argument("--out", default=None, help="output .h5 path (default: under FEATURES_DIR)")
     p.add_argument("--overwrite", action="store_true", help="recompute even if the output exists")
+    p.add_argument("--all-layers", action="store_true",
+                   help="also save emb_layers [N,L,D], every layer's token mean (needs EVACC_MODEL_TAG=vitl16layers_<dataset>)")
     args = p.parse_args()
+    # keep the frozen baseline files (tag vitl16) untouched: the all-layer extraction gets its own tag
+    assert not args.all_layers or args.out or config.MODEL_TAG == f"vitl16layers_{config.DATASET}", \
+        f"--all-layers: set EVACC_MODEL_TAG=vitl16layers_{config.DATASET} (what train_ladder / check_layers read), " \
+        f"not {config.MODEL_TAG!r}"
 
     config.FEATURES_DIR.mkdir(parents=True, exist_ok=True)
     out = Path(args.out) if args.out else config.FEATURES_DIR / (
@@ -250,7 +269,7 @@ def main():
     def flush(n):
         clips = torch.cat(buf_clips)
         tags = np.concatenate(buf_tags)
-        outs, _ = run_model(model, clips[:n], probe_layers, feat_layers)
+        outs, _ = run_model(model, clips[:n], probe_layers, feat_layers, args.all_layers)
         for k, v in outs.items():
             rows.setdefault(k, []).append(v.cpu().numpy() if k == "logits" else v.half().cpu().numpy())
         rows["video_idx"].append(tags[:n, 0])
@@ -300,7 +319,7 @@ def main():
         if has_head:
             f["full_logits"] = full_logits
         f.attrs.update(model_id=config.MODEL_ID, dataset=config.DATASET, k=config.K,
-                       probe_out_layers=str(probe_layers), feature_layers=str(feat_layers),
+                       probe_out_layers=str(probe_layers), feature_layers=str(feat_layers), all_layers=int(args.all_layers),
                        full_segments=config.FULL_SEGMENTS, fps=config.FPS or 0, window=config.WINDOW, frame_step=config.FRAME_STEP, stride=config.STRIDE, end_align=config.END_ALIGN,
                        crop_size=cfg.crop_size)
     tmp.rename(out)  # atomic: a shard file only exists once it is complete

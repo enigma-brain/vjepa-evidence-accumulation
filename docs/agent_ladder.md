@@ -218,7 +218,11 @@ The split depends only on the video ids, so every encoder sees exactly the same 
 | `om1enc` | the same `emb_ml` from OM1's encoder |
 | `om1rates` | OM1 predicted rates, mean over all 16 frames, 4,078 units (reference only) |
 | `om1rates_late` / `area_<AREA>` | rates of frames 8–15 only, averaged in pairs: 4 bins × units (all areas / one area) |
-| `om1rates_latemean` / `areamean_<AREA>` | rates of frames 8–15 averaged into one bin: units (all areas / one area) |
+| `om1rates_latemean` / `arealatemean_<AREA>` | rates of frames 8–15 averaged into one bin: units (all areas / one area) |
+| `areamean_<AREA>` | one area's rates, mean over all 16 frames |
+| `vjband_<a>_<b>` | baseline V-JEPA layers a…b (4 consecutive layers), token means concatenated, 4,096-d (`HANDOFF.md` §8) |
+| `vjband_<a>_<b>_pca400` | the same, PCA to 400 dims fit on the probe's training videos (width-matched to an area) |
+| `vjlayers_ml` | layers 17/19/21/23 from the all-layer extraction: a sanity row that must reproduce `vjepa` |
 
 Why the last half: OM1 was trained on ~500 ms clips, so its responses in the first half of a window have little
 temporal context. Covering every frame with last-half readouts would need overlapping (stride-8) windows. That is a
@@ -238,6 +242,7 @@ known limitation and has not been done (`HANDOFF.md` §6).
 export EVACC_ROOT=... EVACC_DATASET=diving48   # or ssv2
 python train_ladder.py --encoder vjepa         # ~30 min on 16 CPU threads; all levels, 7 costs, 3 seeds
 python train_ladder.py --encoder area_MST
+python train_ladder.py --encoder vjband_0_3 --no-e2e   # L0 / L1 only (a few minutes); compared on those rows
 python train_ladder.py --compare               # paired (encoder − vjepa) table -> paired_vs_vjepa.csv
 ```
 
